@@ -53,6 +53,7 @@ echo "============================================="
     mv source/web/build/xatlas.js dist/node
     cp source/web/api.mjs dist/node
     cp source/web/node.worker.mjs dist/node/worker.mjs
+    cp source/web/node.mjs dist/node/index.mjs
   else
     rm -rf dist
     mkdir -p dist

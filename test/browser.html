@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>xatlasjs browser test</title></head>
+<body>
+<script type="module">
+    // Unwraps a grid with the main thread module (dist/xatlas.mjs) and with the worker (dist/xatlas.js).
+    import {XAtlasAPI} from '../dist/xatlas.mjs';
+    import {wrap, proxy} from '../node_modules/comlink/dist/esm/comlink.mjs';
+
+    function grid(n) {
+        const vertices = new Float32Array((n + 1) * (n + 1) * 3), indexes = new Uint16Array(n * n * 6);
+        for (let y = 0, k = 0; y <= n; y++) for (let x = 0; x <= n; x++, k++) {
+            vertices[k * 3] = x / n; vertices[k * 3 + 1] = y / n; vertices[k * 3 + 2] = Math.sin(x + y) * 0.1;
+        }
+        for (let y = 0, k = 0; y < n; y++) for (let x = 0; x < n; x++) {
+            const a = y * (n + 1) + x, b = a + 1, c = a + n + 1, d = c + 1;
+            indexes.set([a, b, d, a, d, c], k); k += 6;
+        }
+        return {vertices, indexes};
+    }
+
+    async function unwrap(api) {
+        const g = grid(8);
+        await api.createAtlas();
+        await api.addMesh(g.indexes, g.vertices, null, null, 'grid');
+        const atlas = await api.generateAtlas({}, {resolution: 256});
+        await api.destroyAtlas();
+        const m = atlas.meshes[0];
+        return {width: atlas.width, height: atlas.height, mesh: m.mesh, vertexCount: m.vertexCount, indexCount: m.index.length};
+    }
+
+    const results = {};
+    try {
+        const api = await new Promise((resolve, reject) => {
+            const a = new XAtlasAPI(() => resolve(a), undefined, undefined, reject);
+        });
+        results.module = await unwrap(api);
+    } catch (e) { results.module = {error: String(e && e.stack || e)}; }
+    try {
+        const XAtlas = wrap(new Worker('../dist/xatlas.js'));
+        const api = await new Promise(async (resolve, reject) => {
+            const a = await new XAtlas(proxy(() => resolve(a)), proxy(() => new URL('../dist/xatlas.wasm', location.href).href), undefined, proxy(reject));
+        });
+        results.worker = await unwrap(api);
+    } catch (e) { results.worker = {error: String(e && e.stack || e)}; }
+    window.results = results;
+</script>
+</body>
+</html>

@@ -15,7 +15,8 @@ const entry = {
 
 entry[BUILD_FILE_NAME] = path.join(SRC_PATH, 'index.js');
 
-module.exports = {
+// Web worker script (dist/xatlas.js), exposes the API with comlink.
+const workerConfig = {
     mode: MODE,
     devtool: 'source-map',
     entry: entry,
@@ -55,3 +56,26 @@ module.exports = {
         syncWebAssembly: true,
     }
 };
+
+// Main thread ES module (dist/xatlas.mjs): exports XAtlasAPI for use without a worker.
+const moduleConfig = {
+    mode: MODE,
+    devtool: 'source-map',
+    entry: {[BUILD_FILE_NAME]: path.join(SRC_PATH, 'module.mjs')},
+    experiments: {outputModule: true},
+    output: {
+        filename: '[name].mjs',
+        path: BUILD_PATH,
+        module: true,
+        library: {type: 'module'},
+    },
+    resolve: workerConfig.resolve,
+    module: {
+        parser: {
+            // Keep `new URL('./xatlas.wasm', import.meta.url)` as it is, for the bundler of the app.
+            javascript: {url: false, importMeta: false},
+        },
+    },
+};
+
+module.exports = [workerConfig, moduleConfig];

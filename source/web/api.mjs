@@ -1,7 +1,12 @@
 // Names of xatlas::AddMeshError values (5: no mesh was created before addMesh).
 const addMeshErrors = ['Success', 'Error', 'IndexOutOfRange', 'InvalidFaceVertexCount', 'InvalidIndexCount', 'NoMeshCreated'];
 
-export const Api = (createXAtlasModule)=>{
+/**
+ * Makes the API class for an emscripten module factory.
+ * @param createXAtlasModule {Function} - the emscripten MODULARIZE factory
+ * @param defaultLocateFile {Function} - locateFile used when the constructor gets none
+ */
+export const Api = (createXAtlasModule, defaultLocateFile)=>{
     // onLoad of each instance. Not a field: through comlink a field would be read by the other side.
     const _onLoads = new WeakMap();
     return class XatlasApi {
@@ -31,6 +36,7 @@ export const Api = (createXAtlasModule)=>{
                 params = {...params, locateFile: ((path, dir)=> ( (loc && path === "xatlas.wasm") ? loc : dir+path) ) };
                 return createXAtlasModule(params).then(m=>{this.moduleLoaded(m)});
             }
+            locateFile = locateFile || defaultLocateFile;
             if (locateFile) {
                 const pp = locateFile("xatlas.wasm", "") // separately because it can return a promise
                 if (pp&&pp.then) pp.then(ctor).catch(failed);
