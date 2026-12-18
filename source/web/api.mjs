@@ -64,17 +64,19 @@ export const Api = (createXAtlasModule)=>{
             if (is16) this.xatlas.HEAPU16.set(indexes, meshDesc.indexOffset / 2)
             else this.xatlas.HEAPU32.set(indexes, meshDesc.indexOffset / 4)
 
-            const vs = new Float32Array([...vertices])
-            if(scale!==1) {
+            // Positions go straight to the wasm heap (no temporary copy). Scaled values are rounded to float32
+            // before the multiply, as when they were copied to a Float32Array first.
+            const positionStart = meshDesc.positionOffset / 4
+            if(scale===1) this.xatlas.HEAPF32.set(vertices, positionStart);
+            else {
                 if(typeof scale === "number") scale = [scale, scale, scale]
-                for (let i = 0, l = vs.length; i < l; i+=3) {
-                    vs[i] *= scale[0];
-                    vs[i+1] *= scale[1];
-                    vs[i+2] *= scale[2];
+                const heap = this.xatlas.HEAPF32, s0 = scale[0], s1 = scale[1], s2 = scale[2]
+                for (let i = 0, l = vertices.length; i < l; i+=3) {
+                    heap[positionStart + i] = Math.fround(vertices[i]) * s0;
+                    heap[positionStart + i + 1] = Math.fround(vertices[i + 1]) * s1;
+                    heap[positionStart + i + 2] = Math.fround(vertices[i + 2]) * s2;
                 }
             }
-
-            this.xatlas.HEAPF32.set(vs, meshDesc.positionOffset/4);
             if(useNormalsData) this.xatlas.HEAPF32.set(normals, meshDesc.normalOffset/4);
             if(useCoordsData) this.xatlas.HEAPF32.set(coords, meshDesc.uvOffset/4);
             const addMeshRes = this.xatlas.addMesh()

@@ -72,6 +72,7 @@ const cases = {
         meshes: Array.from({length: 10}, (_, i) => i % 2 ? sphere(48 + i * 4, 24 + i * 2) : torusKnot(128 + i * 8, 16)),
         pack: {resolution: 2048, padding: 2}, useNormals: true, useCoords: true,
     }),
+    'sphere-scaled': () => ({meshes: [sphere(48, 24)], pack: {resolution: 512, padding: 2}, scale: [2, 3, 0.5]}),
     'multi-atlas-4': () => ({meshes: Array.from({length: 4}, () => sphere(24, 12)), pack: {resolution: 64, padding: 1, texelsPerUnit: 40}}),
 };
 
@@ -105,7 +106,7 @@ function runCase(api, c) {
     const t0 = now();
     api.createAtlas();
     c.meshes.forEach((m, i) => {
-        if (!api.addMesh(m.indexes, m.vertices, m.normals, m.coords, 'm' + i, !!c.useNormals, !!c.useCoords)) throw new Error('addMesh');
+        if (!api.addMesh(m.indexes, m.vertices, m.normals, m.coords, 'm' + i, !!c.useNormals, !!c.useCoords, c.scale || 1)) throw new Error('addMesh');
     });
     const t1 = now();
     api.generateAtlas(c.chart || {}, c.pack || {}, false);
