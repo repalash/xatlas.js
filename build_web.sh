@@ -54,6 +54,7 @@ echo "============================================="
     mv source/web/build/xatlas.wasm dist/node
     mv source/web/build/xatlas.js dist/node
     cp source/web/api.mjs dist/node
+    cp source/web/workerApi.mjs dist/node
     cp source/web/node.worker.mjs dist/node/worker.mjs
   else
     rm -rf dist

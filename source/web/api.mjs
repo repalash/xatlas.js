@@ -1,3 +1,19 @@
+/**
+ * The ArrayBuffers of the arrays in a getAtlas/generateAtlas result, each once. A worker can transfer them
+ * (comlink transfer()) instead of copying: every array in the result has its own buffer.
+ * @param atlas {{meshes?: any[]}}
+ * @return {ArrayBuffer[]}
+ */
+export function atlasTransferables(atlas) {
+    const buffers = new Set();
+    for (const m of (atlas && atlas.meshes) || []) {
+        for (const a of [m.index, m.oldIndexes, m.faceIndexes, m.vertex.vertices, m.vertex.normals, m.vertex.coords, m.vertex.coords1]) {
+            if (a && a.buffer instanceof ArrayBuffer) buffers.add(a.buffer);
+        }
+    }
+    return [...buffers];
+}
+
 export const Api = (createXAtlasModule)=>{
     let _onLoad = ()=>{} //  we cannot put it in the object, otherwise we cannot access it from the outside
     return class XatlasApi {

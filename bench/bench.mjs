@@ -1,5 +1,6 @@
-// Benchmark of the node build, used directly (no worker).
-// npm run bench -- [--dist dist/node] [--runs 5] [--out file.json] [--compare file.json] [--only name,name]
+// Benchmark of the node build, used directly (no worker), or with --worker through dist/node/worker.mjs and comlink
+// (each step then includes the message to the worker and the transfer of its arguments and result).
+// npm run bench -- [--dist dist/node] [--runs 5] [--worker] [--out file.json] [--compare file.json] [--only name,name]
 // Times are medians of --runs runs after one warm-up run. Output hashes (sha256 of every returned array)
 // are printed, saved with --out, and checked against a saved file with --compare (exit 1 on a difference).
 import {createRequire} from 'node:module';
@@ -102,18 +103,35 @@ async function loadApi() {
     });
 }
 
-function runCase(api, c) {
-    const t0 = now();
-    api.createAtlas();
-    c.meshes.forEach((m, i) => {
-        if (!api.addMesh(m.indexes, m.vertices, m.normals, m.coords, 'm' + i, !!c.useNormals, !!c.useCoords, c.scale || 1)) throw new Error('addMesh');
+let workerThread = null;
+async function loadWorkerApi() {
+    const {wrap, proxy} = require('comlink');
+    const nodeEndpoint = require('comlink/dist/umd/node-adapter.js');
+    const {Worker} = await import('node:worker_threads');
+    const worker = new Worker(path.join(distNode, 'worker.mjs'));
+    let remote;
+    await new Promise((resolve) => {
+        new (wrap(nodeEndpoint(worker)))(proxy(resolve), proxy((p) => path.join(distNode, p))).then(r => { remote = r; });
     });
+    while (!remote || !(await remote.loaded)) await new Promise(r => setTimeout(r, 1));
+    workerThread = worker;
+    return remote;
+}
+
+// Works with the API and with the comlink proxy of the worker (await on a plain value is a no-op).
+async function runCase(api, c) {
+    const t0 = now();
+    await api.createAtlas();
+    for (let i = 0; i < c.meshes.length; i++) {
+        const m = c.meshes[i];
+        if (!await api.addMesh(m.indexes, m.vertices, m.normals, m.coords, 'm' + i, !!c.useNormals, !!c.useCoords, c.scale || 1)) throw new Error('addMesh');
+    }
     const t1 = now();
-    api.generateAtlas(c.chart || {}, c.pack || {}, false);
+    await api.generateAtlas(c.chart || {}, c.pack || {}, false);
     const t2 = now();
-    const atlas = api.getAtlas();
+    const atlas = await api.getAtlas();
     const t3 = now();
-    api.destroyAtlas();
+    await api.destroyAtlas();
     return {times: {addMesh: t1 - t0, generate: t2 - t1, getAtlas: t3 - t2, total: t3 - t0}, atlas};
 }
 
@@ -124,7 +142,7 @@ const sizes = {};
 for (const f of ['xatlas.wasm', 'xatlas.js']) sizes['web/' + f] = {bytes: fileSize(path.join(webDist, f)), gzip: gzSize(path.join(webDist, f))};
 for (const f of ['xatlas.wasm', 'xatlas.js', 'api.mjs']) sizes['node/' + f] = {bytes: fileSize(path.join(distNode, f)), gzip: gzSize(path.join(distNode, f))};
 
-const result = {dist: distNode, runs, sizes, load: null, cases: {}};
+const result = {dist: distNode, worker: args.includes('--worker'), runs, sizes, load: null, cases: {}};
 
 // Load: a new node process each time (V8 caches compiled wasm inside a process), timed from before the
 // require of xatlas.js to the onLoad callback.
@@ -144,10 +162,11 @@ for (let i = 0; i <= runs; i++) {
     if (r.status !== 0) throw new Error('load failed: ' + r.stderr);
     if (i > 0) loadTimes.push(+r.stdout.trim());
 }
-const api = await loadApi();
+const useWorker = args.includes('--worker');
+const api = useWorker ? await loadWorkerApi() : await loadApi();
 result.load = median(loadTimes);
 
-console.log(`dist: ${distNode}, runs: ${runs} (+1 warm-up), medians in ms`);
+console.log(`dist: ${distNode}${useWorker ? ' through worker.mjs' : ''}, runs: ${runs} (+1 warm-up), medians in ms`);
 console.log('sizes:', Object.entries(sizes).map(([k, v]) => `${k} ${v.bytes} (gz ${v.gzip})`).join(', '));
 console.log(`load: ${result.load.toFixed(1)}`);
 console.log(['case', 'verts', 'addMesh', 'generate', 'getAtlas', 'total', 'hash'].join('\t'));
@@ -158,7 +177,7 @@ for (const [name, make] of Object.entries(cases)) {
     const all = [];
     let hash = null;
     for (let i = 0; i <= runs; i++) {
-        const {times, atlas} = runCase(api, c);
+        const {times, atlas} = await runCase(api, c);
         const h = hashResult(atlas);
         if (hash && h !== hash) throw new Error(`${name}: output differs between runs`);
         hash = h;
@@ -170,6 +189,7 @@ for (const [name, make] of Object.entries(cases)) {
     console.log([name, verts, med.addMesh.toFixed(2), med.generate.toFixed(1), med.getAtlas.toFixed(2), med.total.toFixed(1), hash.slice(0, 16)].join('\t'));
 }
 
+if (workerThread) await workerThread.terminate();
 if (arg('out')) fs.writeFileSync(arg('out'), JSON.stringify(result, null, 2));
 if (arg('compare')) {
     const ref = JSON.parse(fs.readFileSync(arg('compare'), 'utf8'));
