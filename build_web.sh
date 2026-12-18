@@ -17,11 +17,12 @@ echo "============================================="
   mkdir -p source/web/build
 
   # Compile C/C++ code
-  emcc \
-    -std=c++1y \
+  em++ \
+    -std=c++17 \
     -DXA_MULTITHREADED=0 \
+    -include stdlib.h \
     ${OPTIMIZE} \
-    --bind \
+    -lembind \
     --no-entry \
     -s ERROR_ON_UNDEFINED_SYMBOLS=0 \
     -s ALLOW_MEMORY_GROWTH=1 \

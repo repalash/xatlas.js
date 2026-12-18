@@ -2,6 +2,8 @@
 #define _XATLAS_WEB_H_
 
 #include <stdlib.h>
+#include <algorithm>
+#include <vector>
 #include <emscripten.h>
 #include <emscripten/bind.h>
 #include "../xatlas/xatlas.h"
