@@ -2,7 +2,8 @@
 
 set -e
 
-export OPTIMIZE="-Os"
+# -O2 -flto: generateAtlas ~13% faster than -Os, wasm ~17% larger (npm run bench). -O3 is not faster here and larger.
+export OPTIMIZE="-O2 -flto"
 export LDFLAGS="${OPTIMIZE}"
 export CFLAGS="${OPTIMIZE}"
 export CPPFLAGS="${OPTIMIZE}"
