@@ -7,7 +7,8 @@
     "build:emcc": "./build_web.sh",
     "build:emcc:node": "ENVIRONMENT=node ./build_web.sh",
     "build:web": "webpack --config webpack.config.js",
-    "build": "npm run build:emcc && npm run build:web && npm run build:emcc:node"
+    "build": "npm run build:emcc && npm run build:web && npm run build:emcc:node",
+    "test": "node --test test/*.test.mjs"
   },
   "files": [
     "dist/*",
