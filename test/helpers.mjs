@@ -9,11 +9,16 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // XATLAS_DIST_NODE lets the same tests run against another build, e.g. a published npm tarball.
 export const distNode = process.env.XATLAS_DIST_NODE || path.join(root, 'dist', 'node');
 
-/** Loads the node build in this thread (no worker) and resolves with an API instance. */
-export async function loadApi() {
+/** The API class bound to the node build. */
+export async function loadApiClass() {
     const createXAtlasModule = require(path.join(distNode, 'xatlas.js'));
     const {Api} = await import(path.join(distNode, 'api.mjs'));
-    const XAtlas = Api(createXAtlasModule);
+    return Api(createXAtlasModule);
+}
+
+/** Loads the node build in this thread (no worker) and resolves with an API instance. */
+export async function loadApi() {
+    const XAtlas = await loadApiClass();
     return await new Promise((resolve) => {
         const api = new XAtlas(() => resolve(api), (p, dir) => path.join(distNode, p));
     });
