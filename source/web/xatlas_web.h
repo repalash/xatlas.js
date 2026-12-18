@@ -29,7 +29,7 @@ struct UvMeshBufferInfo {
 struct SubAtlasMeshInfo {
     uint32_t start;
     uint32_t count;
-    uint32_t atlasIndex;
+    int32_t atlasIndex;
 };
 
 struct AtlasMeshBufferInfo {
@@ -38,7 +38,7 @@ struct AtlasMeshBufferInfo {
     uint32_t indexOffset;
     uint32_t originalIndexOffset;
     uint32_t uvOffset;
-//     int32_t atlasIndexOffset;
+    uint32_t faceOffset;
     std::vector<SubAtlasMeshInfo> subMeshes;
 };
 

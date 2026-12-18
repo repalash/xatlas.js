@@ -151,7 +151,8 @@ export const Api = (createXAtlasModule)=>{
                 const OldIndexArray = vertices.length / 3 > 65536 ? Uint32Array : Uint16Array
                 const index = new IndexArray(this.xatlas.HEAPU32.subarray(ret.indexOffset / 4, ret.indexOffset / 4 + ret.newIndexCount))
                 const oldIndexes = new OldIndexArray(this.xatlas.HEAPU32.subarray(ret.originalIndexOffset / 4, ret.originalIndexOffset / 4 + vCount))
-                // const atlasIndexes = atlas.atlasCount > 1 ? new Uint16Array(this.xatlas.HEAPU32.subarray(ret.atlasIndexOffset / 4, ret.atlasIndexOffset / 4 + ret.newIndexCount)) : null;
+                const triCount = ret.newIndexCount / 3
+                const faceIndexes = new (triCount > 65536 ? Uint32Array : Uint16Array)(this.xatlas.HEAPU32.subarray(ret.faceOffset / 4, ret.faceOffset / 4 + triCount))
                 const xcoords = new Float32Array(this.xatlas.HEAPF32.subarray(ret.uvOffset / 4, ret.uvOffset / 4 + vCount * 2))
 
                 const subMeshes = [];
@@ -191,6 +192,7 @@ export const Api = (createXAtlasModule)=>{
                     mesh: meshObj,
                     vertexCount: vCount,
                     oldIndexes: oldIndexes,
+                    faceIndexes: faceIndexes, // input face (triangle) of each output triangle
                     subMeshes: subMeshes
                 });
             }
@@ -235,14 +237,14 @@ export const Api = (createXAtlasModule)=>{
 
         /**
          * @param meshId
-         * @return {{newVertexCount: number, newIndexCount: number, indexOffset: number, originalIndexOffset: number, uvOffset: number, atlasIndexOffset: number}}
+         * @return {{newVertexCount: number, newIndexCount: number, indexOffset: number, originalIndexOffset: number, uvOffset: number, faceOffset: number, subMeshes: any}}
          */
         getMeshData(meshId){
             return this.xatlas.getMeshData(meshId);
         }
 
         /**
-         * @param data {{newVertexCount: number, newIndexCount: number, indexOffset: number, originalIndexOffset: number, uvOffset: number, atlasIndexOffset: number}}
+         * @param data {{newVertexCount: number, newIndexCount: number, indexOffset: number, originalIndexOffset: number, uvOffset: number, faceOffset: number, subMeshes: any}}
          * @return {*}
          */
         destroyMeshData(data){

@@ -142,7 +142,6 @@ AtlasMeshBufferInfo getMeshData(uint32_t meshId) {
     const xatlas::Mesh &mesh = atlas->meshes[meshId];
 
     uint32_t *originalIndexArray = new uint32_t[mesh.vertexCount];
-//     int32_t *atlasIndexArray = new int32_t[mesh.vertexCount];
     float *uvArray = new float[mesh.vertexCount * 2];
 
     const bool hasSubAtlas = atlas->atlasCount > 1;
@@ -152,10 +151,13 @@ AtlasMeshBufferInfo getMeshData(uint32_t meshId) {
 
     // Group triangles by atlas index (stable, so the order inside an atlas is kept). Sort whole triangles,
     // not single indices, so the corners of a triangle always stay together.
+    // faceArray[t] is the input face of output triangle t (xatlas keeps the input face order; sorting changes it).
+    uint32_t *faceArray = new uint32_t[triangleCount];
+    for (uint32_t t = 0; t < triangleCount; t++) faceArray[t] = t;
     if (hasSubAtlas && triangleCount > 0) {
-        std::vector<uint32_t> order(triangleCount);
-        for (uint32_t t = 0; t < triangleCount; t++) order[t] = t;
+        std::vector<uint32_t> order(faceArray, faceArray + triangleCount);
         std::stable_sort(order.begin(), order.end(), [&](uint32_t a, uint32_t b) { return triangleAtlas(a) < triangleAtlas(b); });
+        std::copy(order.begin(), order.end(), faceArray);
         std::vector<uint32_t> sorted(mesh.indexCount);
         for (uint32_t t = 0; t < triangleCount; t++)
             for (uint32_t c = 0; c < 3; c++) sorted[t * 3 + c] = mesh.indexArray[order[t] * 3 + c];
@@ -180,7 +182,7 @@ AtlasMeshBufferInfo getMeshData(uint32_t meshId) {
                 SubAtlasMeshInfo subMesh;
                 subMesh.start = start * 3;
                 subMesh.count = (t - start) * 3;
-                subMesh.atlasIndex = (uint32_t) current;
+                subMesh.atlasIndex = current; // -1 for faces xatlas ignored
                 subMeshes.push_back(subMesh);
                 if (t < triangleCount) { start = t; current = triangleAtlas(t); }
             }
@@ -195,8 +197,8 @@ AtlasMeshBufferInfo getMeshData(uint32_t meshId) {
     atlasMeshBufferInfo.indexOffset = (uint32_t) mesh.indexArray;
     atlasMeshBufferInfo.originalIndexOffset = (uint32_t) originalIndexArray;
     atlasMeshBufferInfo.uvOffset = (uint32_t) uvArray;
+    atlasMeshBufferInfo.faceOffset = (uint32_t) faceArray;
     atlasMeshBufferInfo.subMeshes = subMeshes;
-//     atlasMeshBufferInfo.atlasIndexOffset = (int32_t) atlasIndexArray;
 
     return atlasMeshBufferInfo;
 }
@@ -204,7 +206,7 @@ AtlasMeshBufferInfo getMeshData(uint32_t meshId) {
 void destroyMeshData(const AtlasMeshBufferInfo atlasMeshBufferInfo) {
     delete[] (uint32_t *) atlasMeshBufferInfo.originalIndexOffset;
     delete[] (float *) atlasMeshBufferInfo.uvOffset;
-//     delete[] (int32_t *) atlasMeshBufferInfo.atlasIndexOffset;
+    delete[] (uint32_t *) atlasMeshBufferInfo.faceOffset;
 }
 
 void destroyAtlas() {
@@ -249,8 +251,8 @@ EMSCRIPTEN_BINDINGS(xatlas) {
         .field("newIndexCount", &AtlasMeshBufferInfo::newIndexCount)
         .field("indexOffset", &AtlasMeshBufferInfo::indexOffset)
         .field("originalIndexOffset", &AtlasMeshBufferInfo::originalIndexOffset)
-//         .field("atlasIndexOffset", &AtlasMeshBufferInfo::atlasIndexOffset)
         .field("uvOffset", &AtlasMeshBufferInfo::uvOffset)
+        .field("faceOffset", &AtlasMeshBufferInfo::faceOffset)
         .field("subMeshes", &AtlasMeshBufferInfo::subMeshes);
 
         emscripten::register_vector<SubAtlasMeshInfo>("SubAtlasMeshInfoVector");

@@ -83,11 +83,17 @@ export function checkMesh(input, out, {scale = 1} = {}) {
         const k = triKey(input.indexes[t], input.indexes[t + 1], input.indexes[t + 2]);
         inTris.set(k, (inTris.get(k) || 0) + 1);
     }
+    let badFace = 0;
     for (let t = 0; t < index.length; t += 3) {
         const k = triKey(oldIndexes[index[t]], oldIndexes[index[t + 1]], oldIndexes[index[t + 2]]);
         const n = inTris.get(k);
         if (!n) badTri++; else inTris.set(k, n - 1);
+        // faceIndexes: output triangle t / 3 is input face faceIndexes[t / 3].
+        const f = out.faceIndexes[t / 3];
+        if (k !== triKey(input.indexes[f * 3], input.indexes[f * 3 + 1], input.indexes[f * 3 + 2])) badFace++;
     }
+    if (out.faceIndexes.length !== index.length / 3) fails.push(`faceIndexes length ${out.faceIndexes.length}`);
+    if (badFace) fails.push(`${badFace} triangles not equal to input face faceIndexes[t]`);
     if (badOld) fails.push(`${badOld} oldIndexes out of range`);
     if (badPos) fails.push(`${badPos} vertices not equal to input[oldIndex]`);
     if (badUv) fails.push(`${badUv} uvs outside [0,1]`);
