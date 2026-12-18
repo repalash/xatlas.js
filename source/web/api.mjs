@@ -43,7 +43,7 @@ export const Api = (createXAtlasModule)=>{
 
         /**
          *
-         * @param indexes {Uint16Array}
+         * @param indexes {Uint16Array|Uint32Array|ArrayLike<number>} - Uint16Array is copied as 16-bit, anything else as 32-bit indices
          * @param vertices {Float32Array}
          * @param normals {Float32Array}
          * @param coords {Float32Array}
@@ -51,12 +51,18 @@ export const Api = (createXAtlasModule)=>{
          * @param useNormals {boolean}
          * @param useCoords {boolean}
          * @param scale {number|[number, number, number]}
-         * @return {null | {indexes: (Float32Array | null), vertices: Float32Array, normals: (Float32Array | null), meshId: number, coords: (Float32Array | null), meshObj: any}}
+         * @return {null | {indexes: (Uint16Array | Uint32Array | null), vertices: Float32Array, normals: (Float32Array | null), meshId: number, coords: (Float32Array | null), meshObj: any}}
          */
         addMesh(indexes, vertices, normals=null, coords=null, meshObj=undefined, useNormals = false, useCoords = false, scale =1){
             if(!this.loaded || !this.atlasCreated) throw "Create atlas first";
-            const meshDesc = this.xatlas.createMesh(vertices.length / 3, indexes.length, normals != null && useNormals, coords != null && useCoords)
-            this.xatlas.HEAPU16.set(indexes, meshDesc.indexOffset/2);
+            const useNormalsData = normals != null && useNormals, useCoordsData = coords != null && useCoords
+            // Uint16Array stays 16 bit; anything else goes in as 32 bit, so meshes with more than 65535 vertices work.
+            const is16 = indexes instanceof Uint16Array
+            const meshDesc = is16 ?
+                this.xatlas.createMesh(vertices.length / 3, indexes.length, useNormalsData, useCoordsData) :
+                this.xatlas.createMesh32(vertices.length / 3, indexes.length, useNormalsData, useCoordsData)
+            if (is16) this.xatlas.HEAPU16.set(indexes, meshDesc.indexOffset / 2)
+            else this.xatlas.HEAPU32.set(indexes, meshDesc.indexOffset / 4)
 
             const vs = new Float32Array([...vertices])
             if(scale!==1) {
@@ -69,8 +75,8 @@ export const Api = (createXAtlasModule)=>{
             }
 
             this.xatlas.HEAPF32.set(vs, meshDesc.positionOffset/4);
-            if(normals != null && useNormals) this.xatlas.HEAPF32.set(normals, meshDesc.normalOffset/4);
-            if(coords != null && useCoords) this.xatlas.HEAPF32.set(coords, meshDesc.uvOffset/4);
+            if(useNormalsData) this.xatlas.HEAPF32.set(normals, meshDesc.normalOffset/4);
+            if(useCoordsData) this.xatlas.HEAPF32.set(coords, meshDesc.uvOffset/4);
             const addMeshRes = this.xatlas.addMesh()
             // this.xatlas._free(meshDesc.indexOffset); // should be done on c++ side
             // this.xatlas._free(meshDesc.positionOffset);
@@ -139,8 +145,12 @@ export const Api = (createXAtlasModule)=>{
             for (const {meshId, meshObj, vertices, normals, coords} of this.meshes) {
                 const ret = this.getMeshData(meshId)
                 const vCount = ret.newVertexCount;
-                const index = new Uint16Array(this.xatlas.HEAPU32.subarray(ret.indexOffset / 4, ret.indexOffset / 4 + ret.newIndexCount))
-                const oldIndexes = new Uint16Array(this.xatlas.HEAPU32.subarray(ret.originalIndexOffset / 4, ret.originalIndexOffset / 4 + vCount))
+                // Uint16 when every value fits (as before), Uint32 otherwise: the index refers to output vertices
+                // (vCount) and oldIndexes to input vertices, either of which can be more than 65535.
+                const IndexArray = vCount > 65536 ? Uint32Array : Uint16Array
+                const OldIndexArray = vertices.length / 3 > 65536 ? Uint32Array : Uint16Array
+                const index = new IndexArray(this.xatlas.HEAPU32.subarray(ret.indexOffset / 4, ret.indexOffset / 4 + ret.newIndexCount))
+                const oldIndexes = new OldIndexArray(this.xatlas.HEAPU32.subarray(ret.originalIndexOffset / 4, ret.originalIndexOffset / 4 + vCount))
                 // const atlasIndexes = atlas.atlasCount > 1 ? new Uint16Array(this.xatlas.HEAPU32.subarray(ret.atlasIndexOffset / 4, ret.atlasIndexOffset / 4 + ret.newIndexCount)) : null;
                 const xcoords = new Float32Array(this.xatlas.HEAPF32.subarray(ret.uvOffset / 4, ret.uvOffset / 4 + vCount * 2))
 

@@ -48,6 +48,8 @@ extern xatlas::Atlas getAtlas();
 
 extern MeshBufferInfo createMesh(uint32_t vertexCount, uint32_t indexCount, bool normals, bool uvs);
 
+extern MeshBufferInfo createMesh32(uint32_t vertexCount, uint32_t indexCount, bool normals, bool uvs);
+
 extern UvMeshBufferInfo createUvMesh(int vertexCount, int indexCount);
 
 extern uint32_t addMesh();
