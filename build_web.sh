@@ -37,7 +37,7 @@ echo "============================================="
     source/web/*.cpp \
     source/xatlas/xatlas.cpp \
 \
-    -s ASSERTIONS=1 \
+    -s ASSERTIONS=0 \
     -DNDEBUG \
 #    -s TOTAL_MEMORY=278mb \
 #    -D SANITIZE_ADDRESS_CHECK \
