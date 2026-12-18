@@ -105,3 +105,31 @@ test('repeated atlases do not grow memory without bound', () => {
 test('generateAtlas before createAtlas throws', () => {
     assert.throws(() => api.generateAtlas({}, {}));
 });
+
+test('createAtlas twice without destroyAtlas: mesh ids start again', () => {
+    const s = sphere(16, 8);
+    api.createAtlas();
+    api.addMesh(s.indexes, s.vertices, null, null, 'first');
+    api.createAtlas(); // drops the first atlas
+    api.addMesh(s.indexes, s.vertices, null, null, 'second');
+    const atlas = api.generateAtlas({}, {});
+    api.destroyAtlas();
+    assert.equal(atlas.meshCount, 1);
+    assert.equal(atlas.meshes.length, 1);
+    assert.equal(atlas.meshes[0].mesh, 'second');
+    assert.deepEqual(checkMesh(s, atlas.meshes[0]), []);
+});
+
+test('a mesh xatlas refuses does not shift the ids of the next meshes', () => {
+    const bad = grid(2), good = sphere(16, 8);
+    bad.indexes[0] = 1000; // IndexOutOfRange
+    api.createAtlas();
+    try {
+        assert.equal(api.addMesh(bad.indexes, bad.vertices, null, null, 'bad'), null);
+        assert.ok(api.addMesh(good.indexes, good.vertices, null, null, 'good'));
+        const atlas = api.generateAtlas({}, {});
+        assert.equal(atlas.meshCount, 1);
+        assert.equal(atlas.meshes[0].mesh, 'good');
+        assert.deepEqual(checkMesh(good, atlas.meshes[0]), []);
+    } finally { api.destroyAtlas(); }
+});

@@ -1,6 +1,6 @@
 #include "xatlas_web.h"
 
-xatlas::Atlas *atlas;
+xatlas::Atlas *atlas = nullptr;
 xatlas::MeshDecl *meshDecl;
 xatlas::UvMeshDecl *uvMeshDecl;
 uint32_t nextMeshId = 0;
@@ -23,6 +23,9 @@ void setProgressLogging(bool f){
 }
 
 void createAtlas() {
+    // A new atlas replaces the current one; mesh ids start at 0 again (they index atlas->meshes).
+    if (atlas != nullptr) xatlas::Destroy(atlas);
+    nextMeshId = 0;
     atlas = xatlas::Create();
     xatlas::SetProgressCallback(atlas, ProgressCallback, nullptr);
 }
@@ -99,6 +102,8 @@ UvMeshBufferInfo createUvMesh(int vertexCount, int indexCount) {
 uint32_t addMesh() {
     if (meshDecl == nullptr) return 5;
     uint32_t mesh = (uint32_t) xatlas::AddMesh(atlas, *meshDecl);
+    // A refused mesh is not in atlas->meshes: give its id to the next mesh.
+    if (mesh != (uint32_t) xatlas::AddMeshError::Success) nextMeshId--;
     delete[] (float *) meshDecl->vertexUvData;
     delete[] (float *) meshDecl->vertexNormalData;
     delete[] (float *) meshDecl->vertexPositionData;
@@ -112,6 +117,7 @@ uint32_t addMesh() {
 uint32_t addUvMesh() {
     if (uvMeshDecl == nullptr) return 5;
     uint32_t mesh = (uint32_t) xatlas::AddUvMesh(atlas, *uvMeshDecl);
+    if (mesh != (uint32_t) xatlas::AddMeshError::Success) nextMeshId--;
     delete[] (float *) uvMeshDecl->vertexUvData;
     delete[] (uint16_t *) uvMeshDecl->indexData;
     delete uvMeshDecl;
@@ -210,7 +216,8 @@ void destroyMeshData(const AtlasMeshBufferInfo atlasMeshBufferInfo) {
 }
 
 void destroyAtlas() {
-    xatlas::Destroy(atlas);
+    if (atlas != nullptr) xatlas::Destroy(atlas);
+    atlas = nullptr;
     nextMeshId = 0;
 }
 
