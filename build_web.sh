@@ -27,6 +27,7 @@ echo "============================================="
     -s ERROR_ON_UNDEFINED_SYMBOLS=0 \
     -s ALLOW_MEMORY_GROWTH=1 \
     -s MALLOC=emmalloc \
+    -s EXPORTED_RUNTIME_METHODS=HEAPU8,HEAPU16,HEAPU32,HEAPF32 \
     -s MODULARIZE=1 \
     -s EXPORT_ES6=0 \
     -s ENVIRONMENT="${ENVIRONMENT}" \
