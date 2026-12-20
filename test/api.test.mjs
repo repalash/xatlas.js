@@ -171,3 +171,30 @@ test('onError is called when the wasm cannot be loaded', async () => {
     });
     assert.ok(err);
 });
+
+test('getAtlas twice with several atlases: same index and faceIndexes', () => {
+    const meshes = [];
+    for (let i = 0; i < 4; i++) meshes.push(sphere(24, 12));
+    api.createAtlas();
+    meshes.forEach((m, i) => api.addMesh(m.indexes, m.vertices, null, null, 'm' + i));
+    const a = api.generateAtlas({}, {resolution: 64, padding: 1, texelsPerUnit: 40});
+    const b = api.getAtlas();
+    api.destroyAtlas();
+    assert.ok(a.atlasCount > 1);
+    a.meshes.forEach((m, i) => {
+        assert.deepEqual([...b.meshes[i].faceIndexes], [...m.faceIndexes], 'faceIndexes of mesh ' + i);
+        assert.deepEqual([...b.meshes[i].index], [...m.index], 'index of mesh ' + i);
+        assert.deepEqual(checkMesh(meshes[i], b.meshes[i]), []);
+    });
+});
+
+test('getAtlas before generateAtlas throws', () => {
+    const s = sphere(8, 4);
+    api.createAtlas();
+    api.addMesh(s.indexes, s.vertices);
+    assert.throws(() => api.getAtlas(), /generate/i);
+    api.generateAtlas();
+    api.addMesh(s.indexes, s.vertices); // added after generating: the atlas is stale
+    assert.throws(() => api.getAtlas(), /generate/i);
+    api.destroyAtlas();
+});

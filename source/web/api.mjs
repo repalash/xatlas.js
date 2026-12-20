@@ -38,6 +38,7 @@ export const Api = (createXAtlasModule, defaultLocateFile)=>{
             this.loaded = false;
             _onLoads.set(this, onLoad || (()=>{}));
             this.atlasCreated = false;
+            this.atlasGenerated = false; // the meshes added so far are charted and packed
             /**
              * @type {{meshId: number, vertices: Float32Array, normals: Float32Array|null, coords: Float32Array|null, meshObj: any}[]}
              */
@@ -75,6 +76,7 @@ export const Api = (createXAtlasModule, defaultLocateFile)=>{
             this.xatlas.createAtlas();
             this.meshes = [];
             this.atlasCreated = true;
+            this.atlasGenerated = false;
         }
 
         /**
@@ -131,6 +133,7 @@ export const Api = (createXAtlasModule, defaultLocateFile)=>{
                 coords: coords || null,
             }
             this.meshes.push(ret);
+            this.atlasGenerated = false; // a mesh added after generateAtlas is not in the atlas yet
             return ret;
         }
 
@@ -161,6 +164,7 @@ export const Api = (createXAtlasModule, defaultLocateFile)=>{
             chartOptions = { ...this.defaultChartOptions(), ...chartOptions};
             packOptions = { ...this.defaultPackOptions(), ...packOptions };
             this.xatlas.generateAtlas(chartOptions, packOptions);
+            this.atlasGenerated = true;
             if(!returnMeshes) return [];
             return this.getAtlas()
         }
@@ -168,6 +172,7 @@ export const Api = (createXAtlasModule, defaultLocateFile)=>{
         getAtlas() {
             const returnVal = []
             if(!this.loaded || !this.atlasCreated) throw new Error("xatlas: call createAtlas before getAtlas");
+            if(!this.atlasGenerated) throw new Error("xatlas: call generateAtlas (after the last addMesh) before getAtlas");
             const _atlas = this.xatlas.getAtlas()
             const atlas = {
                 width: _atlas.width,
@@ -300,6 +305,7 @@ export const Api = (createXAtlasModule, defaultLocateFile)=>{
         destroyAtlas(){
             if(!this.loaded) return;
             this.atlasCreated = false;
+            this.atlasGenerated = false;
             this.xatlas.destroyAtlas();
             this.meshes = [];
             this.xatlas.doLeakCheck();

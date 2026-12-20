@@ -184,6 +184,8 @@ export declare class XAtlasAPI {
     xatlas: XAtlasModule | null;
     loaded: boolean;
     atlasCreated: boolean;
+    /** generateAtlas ran after the last addMesh: getAtlas can be called. */
+    atlasGenerated: boolean;
     meshes: MeshInfo[];
 
     moduleLoaded(mod: XAtlasModule): void;
