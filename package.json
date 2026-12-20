@@ -1,6 +1,6 @@
 {
   "name": "xatlasjs",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "",
   "main": "dist/xatlas.js",
   "module": "dist/xatlas.mjs",
@@ -30,13 +30,15 @@
     "test": "node --test test/*.test.mjs",
     "test:browser": "node test/browser.mjs",
     "test:types": "tsc -p test/types && tsc -p test/types/tsconfig.bundler.json",
-    "bench": "node bench/bench.mjs"
+    "bench": "node bench/bench.mjs",
+    "build:release": "bash scripts/release-build.sh"
   },
   "files": [
     "dist/",
     "types/",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "CHANGELOG.md"
   ],
   "devDependencies": {
     "file-loader": "^6.2.0",

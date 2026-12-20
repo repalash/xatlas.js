@@ -109,20 +109,15 @@ npm run test:types
 npm run bench          # timings and output hashes of the node build
 ```
 
+## Releases
+
+Bump `version` in `package.json` and add its section to `CHANGELOG.md` in a pull request. When it is merged into `master`, [publish.yml](.github/workflows/publish.yml) ([release-tools](https://github.com/repalash/release-tools)) builds with `npm run build:release` (emsdk 7.0.5, build, tests), waits for approval and publishes to npm with provenance.
+
 xatlas itself is vendored in `source/xatlas` (upstream [jpcy/xatlas](https://github.com/jpcy/xatlas) f700c77); the bindings are in `source/web`.
 
 ## Changelog
 
-### 0.3.0
-- `import 'xatlasjs'` is now the main thread API (`dist/xatlas.mjs`, `dist/node/index.mjs`); the web worker script is `xatlasjs/worker` (`main` still points to it). TypeScript types and an `exports` map (#1).
-- Fixes: Uint32 indices and meshes with more than 65,535 vertices (#3); output indices past 65,535; `subMeshes` with more than one atlas; `createAtlas` twice crashed; a refused mesh shifted the next meshes' results.
-- `faceIndexes` per mesh; `subMeshes[].atlasIndex` is -1 for faces xatlas ignored.
-- Errors are `Error` objects; `onError` constructor argument; each instance has its own `onLoad`.
-- xatlas upstream f700c77 (heap buffer overflow fix, jpcy/xatlas#96). Built with emscripten 7.0.5, `-O2 -flto`, closure: 4-29% faster in Node.js, 6% end to end in Chromium (geometric mean, 17 models); JS glue 60-75% smaller, wasm 163 KB (was 146 KB).
-- The worker transfers the result arrays instead of copying them.
-
-### 0.2.0
-- emscripten 3, webpack 5; Node.js build in `dist/node`; tangents; `getAtlas()`; `generateAtlas()` returns the atlas with the meshes; sub meshes for multiple atlases.
+[CHANGELOG.md](CHANGELOG.md)
 
 ## References
 
