@@ -14,19 +14,29 @@ export function atlasTransferables(atlas) {
     return [...buffers];
 }
 
-export const Api = (createXAtlasModule)=>{
-    let _onLoad = ()=>{} //  we cannot put it in the object, otherwise we cannot access it from the outside
+// Names of xatlas::AddMeshError values (5: no mesh was created before addMesh).
+const addMeshErrors = ['Success', 'Error', 'IndexOutOfRange', 'InvalidFaceVertexCount', 'InvalidIndexCount', 'NoMeshCreated'];
+
+/**
+ * Makes the API class for an emscripten module factory.
+ * @param createXAtlasModule {Function} - the emscripten MODULARIZE factory
+ * @param defaultLocateFile {Function} - locateFile used when the constructor gets none
+ */
+export const Api = (createXAtlasModule, defaultLocateFile)=>{
+    // onLoad of each instance. Not a field: through comlink a field would be read by the other side.
+    const _onLoads = new WeakMap();
     return class XatlasApi {
 
         /**
          * @param onLoad {Function}
          * @param locateFile {Function} - should return path for xatlas.wasm, default is root of domain
          * @param onAtlasProgress {Function} - called on progress update with mode {ProgressCategory} and counter
+         * @param onError {Function} - called with the error if the wasm module cannot be loaded (without it the error is an unhandled rejection)
          */
-        constructor(onLoad, locateFile, onAtlasProgress) {
+        constructor(onLoad, locateFile, onAtlasProgress, onError) {
             this.xatlas = null;
             this.loaded = false;
-            _onLoad = onLoad || (()=>{});
+            _onLoads.set(this, onLoad || (()=>{}));
             this.atlasCreated = false;
             /**
              * @type {{meshId: number, vertices: Float32Array, normals: Float32Array|null, coords: Float32Array|null, meshObj: any}[]}
@@ -34,24 +44,34 @@ export const Api = (createXAtlasModule)=>{
             this.meshes = [];
             let params = {};
             if (onAtlasProgress) params = {...params, onAtlasProgress};
+            const failed = (e)=>{
+                if (onError) onError(e);
+                else throw e;
+            }
             const ctor = (loc)=>{
                 params = {...params, locateFile: ((path, dir)=> ( (loc && path === "xatlas.wasm") ? loc : dir+path) ) };
-                createXAtlasModule(params).then(m=>{this.moduleLoaded(m)});
+                return createXAtlasModule(params).then(m=>{this.moduleLoaded(m)});
             }
+            locateFile = locateFile || defaultLocateFile;
             if (locateFile) {
                 const pp = locateFile("xatlas.wasm", "") // separately because it can return a promise
-                if (pp&&pp.then) pp.then(ctor);
-                else ctor(pp);
-            }else ctor()
+                if (pp&&pp.then) pp.then(ctor).catch(failed);
+                else ctor(pp).catch(failed);
+            }else ctor().catch(failed)
         }
 
         moduleLoaded(mod){
             this.xatlas = mod;
             this.loaded = true;
-            if(_onLoad) _onLoad();
+            const onLoad = _onLoads.get(this);
+            if(onLoad) onLoad();
         }
 
+        /**
+         * Starts a new atlas. An atlas that was not destroyed is destroyed first.
+         */
         createAtlas(){
+            if(!this.loaded) throw new Error("xatlas: module not loaded yet, wait for onLoad");
             this.xatlas.createAtlas();
             this.meshes = [];
             this.atlasCreated = true;
@@ -70,7 +90,7 @@ export const Api = (createXAtlasModule)=>{
          * @return {null | {indexes: (Uint16Array | Uint32Array | null), vertices: Float32Array, normals: (Float32Array | null), meshId: number, coords: (Float32Array | null), meshObj: any}}
          */
         addMesh(indexes, vertices, normals=null, coords=null, meshObj=undefined, useNormals = false, useCoords = false, scale =1){
-            if(!this.loaded || !this.atlasCreated) throw "Create atlas first";
+            if(!this.loaded || !this.atlasCreated) throw new Error("xatlas: call createAtlas before addMesh");
             const useNormalsData = normals != null && useNormals, useCoordsData = coords != null && useCoords
             // Uint16Array stays 16 bit; anything else goes in as 32 bit, so meshes with more than 65535 vertices work.
             const is16 = indexes instanceof Uint16Array
@@ -99,7 +119,7 @@ export const Api = (createXAtlasModule)=>{
             // this.xatlas._free(meshDesc.indexOffset); // should be done on c++ side
             // this.xatlas._free(meshDesc.positionOffset);
             if(addMeshRes !== 0) {
-                console.log("Error adding mesh: ", addMeshRes);
+                console.error("xatlas: could not add mesh " + (meshObj ?? '') + ": " + (addMeshErrors[addMeshRes] || addMeshRes));
                 return null;
             }
             const ret = {
@@ -136,8 +156,8 @@ export const Api = (createXAtlasModule)=>{
          * @param returnMeshes {boolean} - default = true
          */
         generateAtlas(chartOptions, packOptions, returnMeshes = true){
-            if(!this.loaded || !this.atlasCreated) throw "Create atlas first";
-            if(this.meshes.length < 1) throw "Add meshes first";
+            if(!this.loaded || !this.atlasCreated) throw new Error("xatlas: call createAtlas and addMesh before generateAtlas");
+            if(this.meshes.length < 1) throw new Error("xatlas: no mesh in the atlas, call addMesh before generateAtlas");
             chartOptions = { ...this.defaultChartOptions(), ...chartOptions};
             packOptions = { ...this.defaultPackOptions(), ...packOptions };
             this.xatlas.generateAtlas(chartOptions, packOptions);
@@ -147,7 +167,7 @@ export const Api = (createXAtlasModule)=>{
 
         getAtlas() {
             const returnVal = []
-            if(!this.loaded || !this.atlasCreated) throw "Create atlas first";
+            if(!this.loaded || !this.atlasCreated) throw new Error("xatlas: call createAtlas before getAtlas");
             const _atlas = this.xatlas.getAtlas()
             const atlas = {
                 width: _atlas.width,
@@ -218,7 +238,11 @@ export const Api = (createXAtlasModule)=>{
             // return returnVal;
         }
 
+        /**
+         * xatlas::ChartOptions defaults, from the wasm module once it is loaded.
+         */
         defaultChartOptions() {
+            if (this.loaded) return this.xatlas.defaultChartOptions();
             return {
                 fixWinding: false,
                 maxBoundaryLength: 0,
@@ -234,7 +258,11 @@ export const Api = (createXAtlasModule)=>{
             };
         }
 
+        /**
+         * xatlas::PackOptions defaults, from the wasm module once it is loaded.
+         */
         defaultPackOptions() {
+            if (this.loaded) return this.xatlas.defaultPackOptions();
             return {
                 bilinear: true,
                 blockAlign: false,
@@ -270,6 +298,7 @@ export const Api = (createXAtlasModule)=>{
         }
 
         destroyAtlas(){
+            if(!this.loaded) return;
             this.atlasCreated = false;
             this.xatlas.destroyAtlas();
             this.meshes = [];

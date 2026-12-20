@@ -1,6 +1,7 @@
 import {test, before} from 'node:test';
 import assert from 'node:assert/strict';
-import {loadApi, grid, sphere, checkMesh, checkSubMeshes} from './helpers.mjs';
+import path from 'node:path';
+import {loadApi, loadApiClass, distNode, grid, sphere, checkMesh, checkSubMeshes} from './helpers.mjs';
 
 let api;
 before(async () => { api = await loadApi(); });
@@ -104,4 +105,69 @@ test('repeated atlases do not grow memory without bound', () => {
 
 test('generateAtlas before createAtlas throws', () => {
     assert.throws(() => api.generateAtlas({}, {}));
+});
+
+test('errors are Error objects with a message', () => {
+    assert.throws(() => api.generateAtlas({}, {}), {name: 'Error', message: /createAtlas/});
+    api.createAtlas();
+    try {
+        assert.throws(() => api.generateAtlas({}, {}), {name: 'Error', message: /addMesh/});
+    } finally { api.destroyAtlas(); }
+});
+
+test('createAtlas twice without destroyAtlas: mesh ids start again', () => {
+    const s = sphere(16, 8);
+    api.createAtlas();
+    api.addMesh(s.indexes, s.vertices, null, null, 'first');
+    api.createAtlas(); // drops the first atlas
+    api.addMesh(s.indexes, s.vertices, null, null, 'second');
+    const atlas = api.generateAtlas({}, {});
+    api.destroyAtlas();
+    assert.equal(atlas.meshCount, 1);
+    assert.equal(atlas.meshes.length, 1);
+    assert.equal(atlas.meshes[0].mesh, 'second');
+    assert.deepEqual(checkMesh(s, atlas.meshes[0]), []);
+});
+
+test('a mesh xatlas refuses does not shift the ids of the next meshes', () => {
+    const bad = grid(2), good = sphere(16, 8);
+    bad.indexes[0] = 1000; // IndexOutOfRange
+    api.createAtlas();
+    try {
+        assert.equal(api.addMesh(bad.indexes, bad.vertices, null, null, 'bad'), null);
+        assert.ok(api.addMesh(good.indexes, good.vertices, null, null, 'good'));
+        const atlas = api.generateAtlas({}, {});
+        assert.equal(atlas.meshCount, 1);
+        assert.equal(atlas.meshes[0].mesh, 'good');
+        assert.deepEqual(checkMesh(good, atlas.meshes[0]), []);
+    } finally { api.destroyAtlas(); }
+});
+
+test('default options are the ones of the wasm module, also before it is loaded', async () => {
+    assert.deepEqual(api.defaultChartOptions(), api.xatlas.defaultChartOptions());
+    assert.deepEqual(api.defaultPackOptions(), api.xatlas.defaultPackOptions());
+    const XAtlas = await loadApiClass();
+    const notLoaded = {loaded: false};
+    assert.deepEqual(XAtlas.prototype.defaultChartOptions.call(notLoaded), api.xatlas.defaultChartOptions());
+    assert.deepEqual(XAtlas.prototype.defaultPackOptions.call(notLoaded), api.xatlas.defaultPackOptions());
+});
+
+test('two instances loading at the same time both call their onLoad', async () => {
+    const XAtlas = await loadApiClass();
+    const locate = (p) => path.join(distNode, p);
+    const load = () => new Promise((resolve, reject) => {
+        const t = setTimeout(() => reject(new Error('onLoad not called')), 5000);
+        const a = new XAtlas(() => { clearTimeout(t); resolve(a); }, locate);
+    });
+    const [a, b] = await Promise.all([load(), load()]);
+    assert.ok(a.loaded && b.loaded && a !== b);
+});
+
+test('onError is called when the wasm cannot be loaded', async () => {
+    const XAtlas = await loadApiClass();
+    const err = await new Promise((resolve, reject) => {
+        const t = setTimeout(() => reject(new Error('onError not called')), 5000);
+        new XAtlas(() => reject(new Error('loaded')), () => '/does/not/exist/xatlas.wasm', undefined, (e) => { clearTimeout(t); resolve(e); });
+    });
+    assert.ok(err);
 });
