@@ -37,7 +37,7 @@ export interface PackOptions {
     padding?: number;
     /** Unit to texel scale. 0 estimates it from resolution (or uses a default). */
     texelsPerUnit?: number;
-    /** Atlas width and height. 0 means one atlas sized to fit; > 0 can make several atlases. */
+    /** Atlas width and height. 0: one atlas sized to fit. Alone, it only guides the density, so the atlas can come out larger or smaller; with texelsPerUnit > 0 too, the size is exact and charts that do not fit go to more atlases. */
     resolution?: number;
     /** Leave space around charts for texels that would be sampled by bilinear filtering. */
     bilinear?: boolean;

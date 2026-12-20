@@ -86,7 +86,7 @@ Options are xatlas's [ChartOptions and PackOptions](https://github.com/jpcy/xatl
 ## xatlas.js, xatlas-three and three.js unwrapUVs
 
 - **xatlas-three** wraps this package for three.js: it takes `BufferGeometry`, writes the uvs to `uv1`, remaps every attribute, morph target and group. Use it with three.js.
-- **three.js `unwrapUVs`** (`three/addons/utils/unwrapUVs.js`, [three.js#34944](https://github.com/mrdoob/three.js/pull/34944), three 0.187; in [threepipe](https://github.com/repalash/threepipe) with the three.js r187 lane) is a pure JS unwrapper. It is smaller and faster and runs synchronously; xatlas packs the atlas more densely with fewer charts. See the comparison in the [xatlas-three README](https://github.com/repalash/xatlas-three#xatlas-three-or-threejs-unwrapuvs).
+- **three.js `unwrapUVs`** (`three/addons/utils/unwrapUVs.js`, [three.js#34944](https://github.com/mrdoob/three.js/pull/34944), three 0.187; in [threepipe](https://github.com/repalash/threepipe) with the three.js r187 lane) is a pure JS unwrapper. It is smaller and faster and runs synchronously; xatlas packs the atlas more densely (more of the atlas covered on 16 of 17 test models). See the comparison in the [xatlas-three README](https://github.com/repalash/xatlas-three#xatlas-three-or-threejs-unwrapuvs).
 - [xatlas-wasm](https://www.npmjs.com/package/xatlas-wasm) is another build of the same xatlas: same output, a lower-level API (one object per vertex) and no worker entry.
 
 ## Build

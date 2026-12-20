@@ -29,7 +29,7 @@ export const Api = (createXAtlasModule, defaultLocateFile)=>{
 
         /**
          * @param onLoad {Function}
-         * @param locateFile {Function} - should return path for xatlas.wasm, default is root of domain
+         * @param locateFile {Function} - returns the path of xatlas.wasm; default: the build's default (dist/xatlas.mjs and the node build: next to the script)
          * @param onAtlasProgress {Function} - called on progress update with mode {ProgressCategory} and counter
          * @param onError {Function} - called with the error if the wasm module cannot be loaded (without it the error is an unhandled rejection)
          */
