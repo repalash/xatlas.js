@@ -2,7 +2,8 @@
 
 set -e
 
-export OPTIMIZE="-Os"
+# -O2 -flto: generateAtlas ~13% faster than -Os, wasm ~17% larger (npm run bench). -O3 is not faster here and larger.
+export OPTIMIZE="-O2 -flto"
 export LDFLAGS="${OPTIMIZE}"
 export CFLAGS="${OPTIMIZE}"
 export CPPFLAGS="${OPTIMIZE}"
@@ -37,7 +38,8 @@ echo "============================================="
     source/web/*.cpp \
     source/xatlas/xatlas.cpp \
 \
-    -s ASSERTIONS=1 \
+    -s ASSERTIONS=0 \
+    --closure 1 \
     -DNDEBUG \
 #    -s TOTAL_MEMORY=278mb \
 #    -D SANITIZE_ADDRESS_CHECK \
@@ -52,6 +54,7 @@ echo "============================================="
     mv source/web/build/xatlas.wasm dist/node
     mv source/web/build/xatlas.js dist/node
     cp source/web/api.mjs dist/node
+    cp source/web/workerApi.mjs dist/node
     cp source/web/node.worker.mjs dist/node/worker.mjs
   else
     rm -rf dist
