@@ -1,0 +1,33 @@
+name: Publish to npm
+
+# Publishes xatlasjs when the version in package.json is not on npm yet, after approval of the npm-publish
+# environment, with repalash/release-tools (Discord notice with the approval link, Claude review, npm trusted
+# publishing with provenance, no npm token). Release notes: the version's section in CHANGELOG.md. Tag: v<version>.
+# A version changes only in a release pull request; any other push to master stops after the check.
+# Setup (once): repalash/release-tools scripts/setup-repos.sh repalash/xatlas.js:publish.yml:xatlasjs
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Runs queue: a newer push waits; a running publish is never cancelled.
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  release:
+    permissions:
+      contents: write # tags and GitHub releases
+      id-token: write # npm trusted publishing
+    uses: repalash/release-tools/.github/workflows/npm-release.yml@v1
+    with:
+      build: npm run build:release # emsdk 7.0.5, npm ci, build, tests (dist/ is not in git)
+      require-changelog: true
+      tag-format: 'v{version}'
+      github-release: true
+    secrets: inherit

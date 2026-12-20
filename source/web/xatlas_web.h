@@ -2,6 +2,8 @@
 #define _XATLAS_WEB_H_
 
 #include <stdlib.h>
+#include <algorithm>
+#include <vector>
 #include <emscripten.h>
 #include <emscripten/bind.h>
 #include "../xatlas/xatlas.h"
@@ -24,17 +26,29 @@ struct UvMeshBufferInfo {
     uint32_t uvOffset;
 };
 
+struct SubAtlasMeshInfo {
+    uint32_t start;
+    uint32_t count;
+    int32_t atlasIndex;
+};
+
 struct AtlasMeshBufferInfo {
     uint32_t newVertexCount;
     uint32_t newIndexCount;
     uint32_t indexOffset;
     uint32_t originalIndexOffset;
     uint32_t uvOffset;
+    uint32_t faceOffset;
+    std::vector<SubAtlasMeshInfo> subMeshes;
 };
 
 extern void createAtlas();
 
+extern xatlas::Atlas getAtlas();
+
 extern MeshBufferInfo createMesh(uint32_t vertexCount, uint32_t indexCount, bool normals, bool uvs);
+
+extern MeshBufferInfo createMesh32(uint32_t vertexCount, uint32_t indexCount, bool normals, bool uvs);
 
 extern UvMeshBufferInfo createUvMesh(int vertexCount, int indexCount);
 

@@ -1,6 +1,6 @@
 #include "xatlas_web.h"
 
-xatlas::Atlas *atlas;
+xatlas::Atlas *atlas = nullptr;
 xatlas::MeshDecl *meshDecl;
 xatlas::UvMeshDecl *uvMeshDecl;
 uint32_t nextMeshId = 0;
@@ -23,11 +23,18 @@ void setProgressLogging(bool f){
 }
 
 void createAtlas() {
+    // A new atlas replaces the current one; mesh ids start at 0 again (they index atlas->meshes).
+    if (atlas != nullptr) xatlas::Destroy(atlas);
+    nextMeshId = 0;
     atlas = xatlas::Create();
     xatlas::SetProgressCallback(atlas, ProgressCallback, nullptr);
 }
 
-MeshBufferInfo createMesh(uint32_t vertexCount, uint32_t indexCount, bool normals, bool uvs) {
+xatlas::Atlas getAtlas() {
+    return *atlas;
+}
+
+static MeshBufferInfo createMeshImpl(uint32_t vertexCount, uint32_t indexCount, bool uint32Indices, bool normals, bool uvs) {
     MeshBufferInfo meshBufferInfo;
     meshBufferInfo.meshId = nextMeshId++;
 
@@ -35,8 +42,13 @@ MeshBufferInfo createMesh(uint32_t vertexCount, uint32_t indexCount, bool normal
     meshDecl->vertexCount = vertexCount;
     meshDecl->indexCount = indexCount;
 
-    meshDecl->indexData = new uint16_t[indexCount];
-    meshDecl->indexFormat = xatlas::IndexFormat::UInt16;
+    if (uint32Indices) {
+        meshDecl->indexData = new uint32_t[indexCount];
+        meshDecl->indexFormat = xatlas::IndexFormat::UInt32;
+    } else {
+        meshDecl->indexData = new uint16_t[indexCount];
+        meshDecl->indexFormat = xatlas::IndexFormat::UInt16;
+    }
     meshBufferInfo.indexOffset = (uint32_t) meshDecl->indexData;
 
     meshDecl->vertexPositionData = new float[vertexCount * 3];
@@ -56,6 +68,16 @@ MeshBufferInfo createMesh(uint32_t vertexCount, uint32_t indexCount, bool normal
     }
 
     return meshBufferInfo;
+}
+
+// Uint16 indices, write them to HEAPU16 at indexOffset / 2.
+MeshBufferInfo createMesh(uint32_t vertexCount, uint32_t indexCount, bool normals, bool uvs) {
+    return createMeshImpl(vertexCount, indexCount, false, normals, uvs);
+}
+
+// Uint32 indices, write them to HEAPU32 at indexOffset / 4.
+MeshBufferInfo createMesh32(uint32_t vertexCount, uint32_t indexCount, bool normals, bool uvs) {
+    return createMeshImpl(vertexCount, indexCount, true, normals, uvs);
 }
 
 UvMeshBufferInfo createUvMesh(int vertexCount, int indexCount) {
@@ -80,10 +102,13 @@ UvMeshBufferInfo createUvMesh(int vertexCount, int indexCount) {
 uint32_t addMesh() {
     if (meshDecl == nullptr) return 5;
     uint32_t mesh = (uint32_t) xatlas::AddMesh(atlas, *meshDecl);
+    // A refused mesh is not in atlas->meshes: give its id to the next mesh.
+    if (mesh != (uint32_t) xatlas::AddMeshError::Success) nextMeshId--;
     delete[] (float *) meshDecl->vertexUvData;
     delete[] (float *) meshDecl->vertexNormalData;
     delete[] (float *) meshDecl->vertexPositionData;
-    delete[] (uint16_t *) meshDecl->indexData;
+    if (meshDecl->indexFormat == xatlas::IndexFormat::UInt32) delete[] (uint32_t *) meshDecl->indexData;
+    else delete[] (uint16_t *) meshDecl->indexData;
     delete meshDecl;
     meshDecl = nullptr;
     return mesh;
@@ -92,6 +117,7 @@ uint32_t addMesh() {
 uint32_t addUvMesh() {
     if (uvMeshDecl == nullptr) return 5;
     uint32_t mesh = (uint32_t) xatlas::AddUvMesh(atlas, *uvMeshDecl);
+    if (mesh != (uint32_t) xatlas::AddMeshError::Success) nextMeshId--;
     delete[] (float *) uvMeshDecl->vertexUvData;
     delete[] (uint16_t *) uvMeshDecl->indexData;
     delete uvMeshDecl;
@@ -119,10 +145,33 @@ xatlas::PackOptions defaultPackOptions(){
 }
 
 AtlasMeshBufferInfo getMeshData(uint32_t meshId) {
+    AtlasMeshBufferInfo atlasMeshBufferInfo = {};
+    // No generated atlas or an unknown mesh: return empty data (api.mjs checks this before calling).
+    if (!atlas || !atlas->meshes || meshId >= atlas->meshCount) return atlasMeshBufferInfo;
     const xatlas::Mesh &mesh = atlas->meshes[meshId];
 
     uint32_t *originalIndexArray = new uint32_t[mesh.vertexCount];
     float *uvArray = new float[mesh.vertexCount * 2];
+
+    const bool hasSubAtlas = atlas->atlasCount > 1;
+    const uint32_t triangleCount = mesh.indexCount / 3;
+
+    // Group triangles by atlas index (stable, so the order inside an atlas is kept). Sort whole triangles,
+    // not single indices, so the corners of a triangle always stay together. The result goes to a new
+    // array: xatlas's own index buffer stays in input face order, so calling this again gives the same result.
+    // faceArray[t] is the input face of output triangle t (xatlas keeps the input face order; sorting changes it).
+    // All corners of a triangle are in the same chart, so the first corner gives the triangle's atlas.
+    auto inputTriangleAtlas = [&](uint32_t t) { return mesh.vertexArray[mesh.indexArray[t * 3]].atlasIndex; };
+    uint32_t *faceArray = new uint32_t[triangleCount];
+    for (uint32_t t = 0; t < triangleCount; t++) faceArray[t] = t;
+    if (hasSubAtlas && triangleCount > 0)
+        std::stable_sort(faceArray, faceArray + triangleCount, [&](uint32_t a, uint32_t b) { return inputTriangleAtlas(a) < inputTriangleAtlas(b); });
+    uint32_t *indexArray = new uint32_t[mesh.indexCount];
+    for (uint32_t t = 0; t < triangleCount; t++)
+        for (uint32_t c = 0; c < 3; c++) indexArray[t * 3 + c] = mesh.indexArray[faceArray[t] * 3 + c];
+    auto triangleAtlas = [&](uint32_t t) { return mesh.vertexArray[indexArray[t * 3]].atlasIndex; };
+
+    std::vector<SubAtlasMeshInfo> subMeshes;
 
     for (uint32_t i = 0; i < mesh.vertexCount; i++) {
         const xatlas::Vertex &vertex = mesh.vertexArray[i];
@@ -131,24 +180,44 @@ AtlasMeshBufferInfo getMeshData(uint32_t meshId) {
         uvArray[i * 2 + 1] = vertex.uv[1] / atlas->height;
     }
 
-    AtlasMeshBufferInfo atlasMeshBufferInfo;
+    // One sub mesh per run of triangles in the same atlas: start and count are in indices (3 per triangle).
+    if (hasSubAtlas && triangleCount > 0) {
+        uint32_t start = 0;
+        int32_t current = triangleAtlas(0);
+        for (uint32_t t = 1; t <= triangleCount; t++) {
+            if (t == triangleCount || triangleAtlas(t) != current) {
+                SubAtlasMeshInfo subMesh;
+                subMesh.start = start * 3;
+                subMesh.count = (t - start) * 3;
+                subMesh.atlasIndex = current; // -1 for faces xatlas ignored
+                subMeshes.push_back(subMesh);
+                if (t < triangleCount) { start = t; current = triangleAtlas(t); }
+            }
+        }
+    }
+
 
     atlasMeshBufferInfo.newVertexCount = mesh.vertexCount;
     atlasMeshBufferInfo.newIndexCount = mesh.indexCount;
-    atlasMeshBufferInfo.indexOffset = (uint32_t) mesh.indexArray;
+    atlasMeshBufferInfo.indexOffset = (uint32_t) indexArray;
     atlasMeshBufferInfo.originalIndexOffset = (uint32_t) originalIndexArray;
     atlasMeshBufferInfo.uvOffset = (uint32_t) uvArray;
+    atlasMeshBufferInfo.faceOffset = (uint32_t) faceArray;
+    atlasMeshBufferInfo.subMeshes = subMeshes;
 
     return atlasMeshBufferInfo;
 }
 
 void destroyMeshData(const AtlasMeshBufferInfo atlasMeshBufferInfo) {
+    delete[] (uint32_t *) atlasMeshBufferInfo.indexOffset;
     delete[] (uint32_t *) atlasMeshBufferInfo.originalIndexOffset;
     delete[] (float *) atlasMeshBufferInfo.uvOffset;
+    delete[] (uint32_t *) atlasMeshBufferInfo.faceOffset;
 }
 
 void destroyAtlas() {
-    xatlas::Destroy(atlas);
+    if (atlas != nullptr) xatlas::Destroy(atlas);
+    atlas = nullptr;
     nextMeshId = 0;
 }
 
@@ -159,6 +228,14 @@ void __lsan_do_recoverable_leak_check() {}
 #endif
 
 EMSCRIPTEN_BINDINGS(xatlas) {
+        emscripten::value_object<xatlas::Atlas>("Atlas")
+                .field("width", &xatlas::Atlas::width)
+                .field("height", &xatlas::Atlas::height)
+                .field("atlasCount", &xatlas::Atlas::atlasCount)
+//                 .field("chartCount", &xatlas::Atlas::chartCount)
+                .field("meshCount", &xatlas::Atlas::meshCount)
+                .field("texelsPerUnit", &xatlas::Atlas::texelsPerUnit);
+
         emscripten::value_object<MeshBufferInfo>("MeshBufferInfo")
                 .field("meshId", &MeshBufferInfo::meshId)
                 .field("indexOffset", &MeshBufferInfo::indexOffset)
@@ -171,12 +248,21 @@ EMSCRIPTEN_BINDINGS(xatlas) {
         .field("indexOffset", &UvMeshBufferInfo::indexOffset)
         .field("uvOffset", &UvMeshBufferInfo::uvOffset);
 
+        emscripten::value_object<SubAtlasMeshInfo>("SubAtlasMeshInfo")
+        .field("start", &SubAtlasMeshInfo::start)
+        .field("count", &SubAtlasMeshInfo::count)
+        .field("atlasIndex", &SubAtlasMeshInfo::atlasIndex);
+
         emscripten::value_object<AtlasMeshBufferInfo>("AtlasMeshBufferInfo")
         .field("newVertexCount", &AtlasMeshBufferInfo::newVertexCount)
         .field("newIndexCount", &AtlasMeshBufferInfo::newIndexCount)
         .field("indexOffset", &AtlasMeshBufferInfo::indexOffset)
         .field("originalIndexOffset", &AtlasMeshBufferInfo::originalIndexOffset)
-        .field("uvOffset", &AtlasMeshBufferInfo::uvOffset);
+        .field("uvOffset", &AtlasMeshBufferInfo::uvOffset)
+        .field("faceOffset", &AtlasMeshBufferInfo::faceOffset)
+        .field("subMeshes", &AtlasMeshBufferInfo::subMeshes);
+
+        emscripten::register_vector<SubAtlasMeshInfo>("SubAtlasMeshInfoVector");
 
         emscripten::value_object<xatlas::ChartOptions>("ChartOptions")
         .field("maxChartArea", &xatlas::ChartOptions::maxChartArea)
@@ -206,7 +292,9 @@ EMSCRIPTEN_BINDINGS(xatlas) {
         ;
 
         emscripten::function("createAtlas", &createAtlas);
+        emscripten::function("getAtlas", &getAtlas);
         emscripten::function("createMesh", &createMesh);
+        emscripten::function("createMesh32", &createMesh32);
         emscripten::function("createUvMesh", &createUvMesh);
         emscripten::function("addMesh", &addMesh);
         emscripten::function("addUvMesh", &addUvMesh);

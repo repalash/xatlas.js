@@ -1,27 +1,51 @@
 {
   "name": "xatlasjs",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "description": "",
   "main": "dist/xatlas.js",
+  "module": "dist/xatlas.mjs",
+  "types": "types/index.d.mts",
+  "exports": {
+    ".": {
+      "types": "./types/index.d.mts",
+      "node": "./dist/node/index.mjs",
+      "default": "./dist/xatlas.mjs"
+    },
+    "./node": {
+      "types": "./types/index.d.mts",
+      "default": "./dist/node/index.mjs"
+    },
+    "./worker": "./dist/xatlas.js",
+    "./node/worker": "./dist/node/worker.mjs",
+    "./xatlas.wasm": "./dist/xatlas.wasm",
+    "./node/xatlas.wasm": "./dist/node/xatlas.wasm",
+    "./dist/*": "./dist/*",
+    "./package.json": "./package.json"
+  },
   "scripts": {
     "build:emcc": "./build_web.sh",
+    "build:emcc:node": "ENVIRONMENT=node ./build_web.sh",
     "build:web": "webpack --config webpack.config.js",
-    "build": "npm run build:emcc && npm run build:web"
+    "build": "npm run build:emcc && npm run build:web && npm run build:emcc:node",
+    "test": "node --test test/*.test.mjs",
+    "test:browser": "node test/browser.mjs",
+    "test:types": "tsc -p test/types && tsc -p test/types/tsconfig.bundler.json",
+    "bench": "node bench/bench.mjs",
+    "build:release": "bash scripts/release-build.sh"
   },
   "files": [
-    "dist/*",
+    "dist/",
+    "types/",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "CHANGELOG.md"
   ],
   "devDependencies": {
     "file-loader": "^6.2.0",
-    "source-map-loader": "^1.0.1",
-    "uglifyjs-webpack-plugin": "^2.2.0",
-    "webpack": "^4.44.2",
-    "webpack-cli": "^3.3.12"
-  },
-  "optionalDependencies": {
-    "comlink": "^4.3.1"
+    "source-map-loader": "^5.0.0",
+    "typescript": "^7.1.2",
+    "webpack": "^5.114.1",
+    "webpack-cli": "^7.3.3"
   },
   "repository": {
     "type": "git",
@@ -30,7 +54,10 @@
   "author": "Palash Bansal <palash@shaders.app>",
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/palashbansal96/xatlas/issues"
+    "url": "https://github.com/repalash/xatlas.js/issues"
   },
-  "homepage": "https://github.com/palashbansal96/xatlas#readme"
+  "homepage": "https://github.com/repalash/xatlas.js#readme",
+  "dependencies": {
+    "comlink": "^4.4.2"
+  }
 }

@@ -15,26 +15,25 @@ const entry = {
 
 entry[BUILD_FILE_NAME] = path.join(SRC_PATH, 'index.js');
 
-module.exports = {
+// Web worker script (dist/xatlas.js), exposes the API with comlink.
+const workerConfig = {
     mode: MODE,
     devtool: 'source-map',
     entry: entry,
     output: {
         filename: '[name].js',
         path: BUILD_PATH,
-        library: LIBRARY_NAME,
-        libraryTarget: LIBRARY_TARGET,
+        library: {
+            name: LIBRARY_NAME,
+            type: LIBRARY_TARGET,
+        },
         globalObject: 'this',
-    },
-    // This is necessary due to the fact that emscripten puts both Node and web
-    // code into one file. The node part uses Node’s `fs` module to load the wasm
-    // file.
-    // Issue: https://github.com/kripken/emscripten/issues/6542.
-    node: {
-        fs: "empty"
     },
     resolve: {
         modules: [SRC_PATH, NODE_MOD_PATH],
+        fallback: {
+            fs: false,
+        }
     },
     module: {
         rules: [
@@ -43,7 +42,8 @@ module.exports = {
                 use: {
                     loader: "worker-loader",
                     options: { fallback: true }
-                }
+                },
+                type: 'javascript/auto'
             },
             {
                 test: /\.wasm$/,
@@ -52,4 +52,30 @@ module.exports = {
             }
         ]
     },
+    experiments: {
+        syncWebAssembly: true,
+    }
 };
+
+// Main thread ES module (dist/xatlas.mjs): exports XAtlasAPI for use without a worker.
+const moduleConfig = {
+    mode: MODE,
+    devtool: 'source-map',
+    entry: {[BUILD_FILE_NAME]: path.join(SRC_PATH, 'module.mjs')},
+    experiments: {outputModule: true},
+    output: {
+        filename: '[name].mjs',
+        path: BUILD_PATH,
+        module: true,
+        library: {type: 'module'},
+    },
+    resolve: workerConfig.resolve,
+    module: {
+        parser: {
+            // Keep `new URL('./xatlas.wasm', import.meta.url)` as it is, for the bundler of the app.
+            javascript: {url: false, importMeta: false},
+        },
+    },
+};
+
+module.exports = [workerConfig, moduleConfig];
